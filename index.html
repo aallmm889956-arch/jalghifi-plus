@@ -218,6 +218,32 @@ function renderAdmin(){
  const paid=os.filter(o=>o.payment_status==='paid'),pending=os.filter(o=>o.payment_status==='under_review'||o.payment_status==='pending'),revenue=paid.reduce((s,o)=>s+Number(o.total||0),0),sent=os.filter(o=>o.account_sent_at||o.execution_status==='completed').length;
  const tabs=[['overview','الرئيسية'],['orders','الطلبات'],['products','المنتجات'],['coupons','الكوبونات'],...(isAdmin()?[['employees','إدارة الموظفين'],['reviews','إدارة التقييمات'],['customers','العملاء'],['settings','إعدادات المتجر']]:[])];
  modal('مركز إدارة NEXTQ',`<div class="stats"><div class="stat"><strong>${os.length}</strong><span>إجمالي الطلبات</span></div><div class="stat"><strong>${cash(revenue)}</strong><span>إجمالي المدفوعات المعتمدة</span></div><div class="stat"><strong>${pending.length}</strong><span>طلبات تنتظر المراجعة</span></div><div class="stat"><strong>${ps.length}</strong><span>إجمالي المنتجات</span></div><div class="stat"><strong>${sent}</strong><span>تم تسليمها</span></div><div class="stat"><strong>${cs.length}</strong><span>أكواد الخصم</span></div></div><div class="tabs">${tabs.map(t=>`<button class="${adminTab===t[0]?'active':'secondary'}" onclick="adminTab='${t[0]}';renderAdmin()">${t[1]}</button>`).join('')}</div><div id="adminContent">${adminContent()}</div>`);
+ if(adminTab==='points')loadAdminPoints();
+}
+async function loadAdminPoints(){
+ const {data,error}=await db.rpc('admin_list_customer_points');
+ if(error){alert(error.message);return;}
+ data.forEach(p=>{
+  const el=document.getElementById('points-'+p.customer_id);
+  if(el)el.textContent=p.points_balance+' نقطة';
+ });
+}
+async function changeCustomerPoints(uid,sign){
+ const amount=Math.floor(Number(prompt('كم نقطة تريد '+(sign>0?'إضافتها؟':'خصمها؟'))));
+ if(!Number.isFinite(amount)||amount<=0)return;
+
+ const reason=prompt('اكتب سبب التعديل')||'تعديل من الإدارة';
+
+ const {data,error}=await db.rpc('manage_customer_points',{
+  p_user_id:uid,
+  p_points:amount*sign,
+  p_reason:reason
+ });
+
+ if(error){alert(error.message);return;}
+
+ alert('تم تحديث رصيد العميل إلى '+data+' نقطة');
+ await loadAdminPoints();
 }
 function adminContent(){
  const os=adminCache.orders,ps=adminCache.products,cs=adminCache.coupons;
@@ -227,8 +253,31 @@ function adminContent(){
  if(adminTab==='products')return `<div class="actions"><button onclick="productForm()">إضافة منتج جديد</button><button class="secondary" onclick="staffView()">تحديث القائمة</button></div><div class="scroll"><table><tr><th>المنتج</th><th>السعر</th><th>المخزون</th><th>طريقة التسليم</th><th>الحالة</th><th>الإجراءات</th></tr>${ps.map(p=>`<tr><td>${esc(p.name)}<div class="small muted">${esc(p.category||'')}</div></td><td>${cash(p.price)}</td><td>${p.is_unlimited?'غير محدود':p.stock}</td><td>${deliveryTypeName(p.delivery_type)}</td><td>${p.is_active?'ظاهر':'مخفي'}</td><td><div class="actions"><button class="secondary" onclick="edit('${p.id}')">تعديل</button>${p.delivery_type==='code'?`<button class="gold" onclick="manageProductCodes('${p.id}')">إدارة الأكواد</button>`:''}<button class="${p.is_active?'danger':'success'}" onclick="toggleProduct('${p.id}',${!p.is_active})">${p.is_active?'إخفاء':'إظهار'}</button></div></td></tr>`).join('')}</table></div>`;
  if(adminTab==='coupons')return `<button onclick="couponForm()">إنشاء كود خصم</button><div class="scroll" style="margin-top:12px"><table><tr><th>الكود</th><th>الخصم</th><th>الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إدارة</th></tr>${cs.map(x=>`<tr><td><b>${esc(x.code)}</b></td><td>${x.discount_type==='percent'?esc(x.discount_value)+'%':cash(x.discount_value)}</td><td>${x.usage_count}/${x.usage_limit??'بلا حد'}</td><td>${x.expires_at?new Date(x.expires_at).toLocaleString('ar-SA'):'بلا انتهاء'}</td><td>${x.is_active?'مفعل':'متوقف'}</td><td><div class="actions"><button class="secondary" onclick="editCoupon('${x.id}')">تعديل</button><button class="${x.is_active?'danger':'success'}" onclick="toggleCoupon('${x.id}',${!x.is_active})">${x.is_active?'إيقاف':'تفعيل'}</button></div></td></tr>`).join('')}</table></div>`;
  if(adminTab==='reviews'&&isAdmin())return `<div class="notice">إدارة تقييمات العملاء.</div><div class="scroll"><table><tr><th>العميل</th><th>المنتج</th><th>التقييم</th><th>التعليق</th><th>الحالة</th><th>الإجراءات</th></tr>${adminCache.reviews.map(r=>{const prod=ps.find(p=>p.id===r.product_id);return `<tr><td>${esc(r.reviewer_name||'عميل')}</td><td>${esc(prod?.name||r.product_id||'—')}</td><td>${'★'.repeat(Number(r.rating)||0)}</td><td>${esc(r.comment||'—')}</td><td>${r.is_visible===false?'مخفي':'ظاهر'}</td><td><div class="actions"><button class="secondary" onclick="editReview('${r.id}')">تعديل</button><button class="${r.is_visible===false?'success':'gold'}" onclick="toggleReview('${r.id}',${r.is_visible===false})">${r.is_visible===false?'إظهار':'إخفاء'}</button><button class="danger" onclick="deleteReview('${r.id}')">حذف</button></div></td></tr>`}).join('')||'<tr><td colspan="6">لا توجد تقييمات.</td></tr>'}</table></div><button class="secondary" style="margin-top:12px" onclick="staffView()">تحديث القائمة</button>`;
- if(adminTab==='customers')return `<p class="muted small">هذه القائمة تعتمد على صلاحية قراءة جدول profiles في Supabase.</p><div class="scroll"><table><tr><th>الاسم</th><th>الدور</th><th>معرّف الحساب</th><th>تاريخ الإنشاء</th></tr>${adminCache.profiles.map(p=>`<tr><td>${esc(p.full_name||'—')}</td><td>${esc(p.role||'customer')}</td><td class="small">${esc(p.id)}</td><td>${p.created_at?new Date(p.created_at).toLocaleDateString('ar-SA'):'—'}</td></tr>`).join('')||'<tr><td colspan="4">لا توجد بيانات أو لا تسمح الصلاحيات بعرضها.</td></tr>'}</table></div>`;
- if(adminTab==='settings')return `<div class="notice">تُحفظ الإعدادات في جدول store_settings. ${settings.id?'':'لم يتم العثور على سجل إعدادات.'}</div><div class="field"><label>اسم المتجر</label><input id="settingStoreName" value="${esc(settings.store_name||'NEXTQ – نيكست كيو')}"></div><div class="field"><label>رقم واتساب المتجر</label><input id="settingWhatsapp" value="${esc(settings.whatsapp_number||'')}" placeholder="9665xxxxxxxx"></div><div class="field"><label>اسم البنك</label><input id="settingBank" value="${esc(settings.bank_name||'')}"></div><div class="field"><label>اسم صاحب الحساب</label><input id="settingAccountName" value="${esc(settings.account_name||'')}"></div><div class="field"><label>رقم الحساب</label><input id="settingAccountNumber" value="${esc(settings.account_number||'')}"></div><div class="field"><label>رقم الآيبان</label><input id="settingIban" value="${esc(settings.iban||'')}"></div><div class="field"><label>كود الترحيب</label><input id="settingWelcomeCoupon" value="${esc(settings.welcome_coupon||'')}"></div><button onclick="saveSettings()" ${settings.id?'':'disabled'}>حفظ الإعدادات</button><hr><p class="small muted">صلاحيات الموظفين تُدار من جدول profiles.</p>`;
+ if(adminTab==='points'&&isAdmin())return `
+<div class="notice">إدارة نقاط العملاء: إضافة أو خصم ومتابعة الأرصدة.</div>
+<div class="field">
+<label>البحث عن عميل</label>
+<input id="pointsSearch" placeholder="اسم العميل أو البريد" oninput="filterPointsCustomers()">
+</div>
+<div id="pointsCustomers">
+<div class="scroll">
+<table>
+<tr><th>العميل</th><th>الرصيد</th><th>الإجراءات</th></tr>
+${adminCache.profiles.filter(p=>p.role==='customer').map(p=>`
+<tr>
+<td><b>${esc(p.full_name||'عميل')}</b>
+<div class="small muted">${esc(p.email||'')}</div></td>
+<td id="points-${p.id}">...</td>
+<td><div class="actions">
+<button class="success" onclick="changeCustomerPoints('${p.id}',1)">إضافة</button>
+<button class="danger" onclick="changeCustomerPoints('${p.id}',-1)">خصم</button>
+</div></td>
+</tr>`).join('')||'<tr><td colspan="3">لا يوجد عملاء.</td></tr>'}
+</table>
+</div>
+</div>
+<button class="secondary" onclick="loadAdminPoints()">تحديث الأرصدة</button>
+`;
  return '';
 }
 function deliveryTypeName(t){return t==='pdf'?'ملف PDF تلقائي':t==='code'?'كود تلقائي':'تسليم يدوي';}
