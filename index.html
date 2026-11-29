@@ -409,23 +409,7 @@ async function uploadReceipt(orderId){
    .in('role',['employee','customer']);
   adminCache.profiles=result.error?[]:(result.data||[]);
  }
- renderAdmin();
-}
 function renderAdmin(){
- const os=adminCache.orders||[];
- const ps=adminCache.products||[];
- const cs=adminCache.coupons||[];
-
- const paid=os.filter(o=>o.payment_status==='paid');
- const pending=os.filter(o=>
-  o.payment_status==='under_review'||
-  o.payment_status==='pending'
- );
- const revenue=paid.reduce((s,o)=>s+Number(o.total||0),0);
- const sent=os.filter(o=>
-  o.account_sent_at||o.execution_status==='completed'
- ).length;
-
  const tabs=[
   ['overview','الرئيسية'],
   ['orders','الطلبات'],
@@ -440,21 +424,7 @@ function renderAdmin(){
   ]:[])
  ];
 
- const title=document.getElementById('modalTitle');
- const body=document.getElementById('modalBody');
-
- if(!title||!body){
-  console.error('NEXTQ: عناصر نافذة الإدارة غير موجودة', {
-   modalTitle:!!title,
-   modalBody:!!body
-  });
-  say('تعذر فتح لوحة الإدارة: عناصر النافذة غير موجودة','bad');
-  return;
- }
-
- title.textContent='لوحة الإدارة';
-
- body.innerHTML=`
+ modal('لوحة الإدارة',`
   <div class="tabs">
    ${tabs.map(([id,label])=>`
     <button class="${adminTab===id?'':'secondary'}"
@@ -467,9 +437,11 @@ function renderAdmin(){
   <div id="adminContent">
    ${adminContent()}
   </div>
- `;
+ `);
 
- if(adminTab==='points')loadAdminPoints();
+ if(adminTab==='points'){
+  loadAdminPoints();
+ }
 }
 async function loadAdminPoints(){
  if(!isAdmin())return;
