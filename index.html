@@ -412,11 +412,20 @@ async function uploadReceipt(orderId){
  renderAdmin();
 }
 function renderAdmin(){
- const os=adminCache.orders,ps=adminCache.products,cs=adminCache.coupons;
+ const os=adminCache.orders||[];
+ const ps=adminCache.products||[];
+ const cs=adminCache.coupons||[];
+
  const paid=os.filter(o=>o.payment_status==='paid');
- const pending=os.filter(o=>o.payment_status==='under_review'||o.payment_status==='pending');
+ const pending=os.filter(o=>
+  o.payment_status==='under_review'||
+  o.payment_status==='pending'
+ );
  const revenue=paid.reduce((s,o)=>s+Number(o.total||0),0);
- const sent=os.filter(o=>o.account_sent_at||o.execution_status==='completed').length;
+ const sent=os.filter(o=>
+  o.account_sent_at||o.execution_status==='completed'
+ ).length;
+
  const tabs=[
   ['overview','الرئيسية'],
   ['orders','الطلبات'],
@@ -430,16 +439,36 @@ function renderAdmin(){
    ['settings','إعدادات المتجر']
   ]:[])
  ];
- $('modalTitle').textContent='لوحة الإدارة';
- $('modalBody').innerHTML=`
+
+ const title=document.getElementById('modalTitle');
+ const body=document.getElementById('modalBody');
+
+ if(!title||!body){
+  console.error('NEXTQ: عناصر نافذة الإدارة غير موجودة', {
+   modalTitle:!!title,
+   modalBody:!!body
+  });
+  say('تعذر فتح لوحة الإدارة: عناصر النافذة غير موجودة','bad');
+  return;
+ }
+
+ title.textContent='لوحة الإدارة';
+
+ body.innerHTML=`
   <div class="tabs">
    ${tabs.map(([id,label])=>`
     <button class="${adminTab===id?'':'secondary'}"
-     onclick="adminTab='${id}';renderAdmin()">${label}</button>
+     onclick="adminTab='${id}';renderAdmin()">
+     ${label}
+    </button>
    `).join('')}
   </div>
-  <div id="adminContent">${adminContent()}</div>
+
+  <div id="adminContent">
+   ${adminContent()}
+  </div>
  `;
+
  if(adminTab==='points')loadAdminPoints();
 }
 async function loadAdminPoints(){
